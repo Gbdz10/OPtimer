@@ -9,7 +9,7 @@
 # OPtimer (Tiếng Việt)
 
 <p align="center">
-  <img src="sample/default.png" width="300" alt="OPtimer screenshot">
+  <img src="sample/appdefault.png" width="300" alt="OPtimer screenshot">
 </p>
 
 Đồng hồ Pomodoro viết bằng C++ và raylib.
@@ -21,6 +21,7 @@
 - Chuông khi hết giờ, vẫn kêu khi thu nhỏ cửa sổ
 - Hiệu ứng tiếng click và hoạt ảnh nhấn nút Start
 - Nút "Toggle Dark" chuyển đổi giữa giao diện tối và sáng
+- Nút bật/tắt âm thanh môi trường (cho một trải nghiệm học tập tốt hơn)
 
 **Yêu cầu**
 - CMake 3.16 trở lên, trình biên dịch C++17
@@ -55,7 +56,7 @@ MIT
 # OPtimer
 
 <p align="center">
-  <img src="sample/default.png" width="300" alt="OPtimer screenshot">
+  <img src="sample/appdefault.png" width="300" alt="OPtimer screenshot">
 </p>
 
 A Pomodoro timer written in C++ with raylib.
@@ -67,6 +68,7 @@ A Pomodoro timer written in C++ with raylib.
 - Chime when time is up, still rings when the window is minimized
 - Click sound effect and start button animation
 - "Toggle Dark" button switches between dark and light themes
+- Start/pause button for ambient sound (for a better learning experience)
 
 **Requirements**
 - CMake 3.16 or newer, a C++17 compiler

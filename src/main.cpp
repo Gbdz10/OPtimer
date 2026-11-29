@@ -48,12 +48,12 @@ int main() {
     SetExitKey(KEY_NULL);
 
     InitAudioDevice();
-    gChime = LoadSound("assets/chime.wav");
-    Sound click =  LoadSound("assets/click.wav");
-    Sound click2 = LoadSound("assets/click2.wav");
+    gChime        = LoadSound("assets/chime.wav");
+    Sound click   = LoadSound("assets/click.wav");
+    Sound click2  = LoadSound("assets/click2.wav");
     Music ambient = LoadMusicStream("assets/ambient.ogg");
     ambient.looping = true;
-    SetMusicVolume(ambient, 0.2f);
+    SetMusicVolume(ambient, 0.1f);
 
     int iconCodepoints[] = {0xe986 /*lock*/, 0xea02 /*unlock*/, 0xe9e7 /*light*/, 0xe9b8 /*moon*/, 0xe9e6 /*stop*/, 0xe9db /*setting*/, 0xe9bd /*music*/, 0xe9a8 /*play*/, 0xe99c /*pause*/};
     Font iconFont = LoadFontEx("assets/feather.ttf", 22, iconCodepoints, sizeof(iconCodepoints) / sizeof(int));
@@ -118,7 +118,6 @@ int main() {
 
         UpdateMusicStream(ambient);
         
-
         // timer part
         int secs = (int)std::ceil(remaining);
 
