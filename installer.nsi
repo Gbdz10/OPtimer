@@ -1,4 +1,4 @@
-!define APP_VERSION "1.3"
+!define APP_VERSION "2.0"
 Name "OPtimer ${APP_VERSION}"
 OutFile "OPtimer_${APP_VERSION}-Setup.exe"
 InstallDir "$PROGRAMFILES64\OPtimer"
@@ -13,6 +13,10 @@ Section "Install"
     SetOutPath "$INSTDIR"
     File "build-win\OPtimer.exe"
 
+    SetOutPath "$INSTDIR\assets"
+    File /r "build-win\assets\*.*"
+    SetOutPath "$INSTDIR"
+
     CreateDirectory "$SMPROGRAMS\OPtimer"
     CreateShortcut "$SMPROGRAMS\OPtimer\OPtimer.lnk" "$INSTDIR\OPtimer.exe"
     CreateShortcut "$DESKTOP\OPtimer.lnk" "$INSTDIR\OPtimer.exe"
@@ -24,6 +28,7 @@ SectionEnd
 
 Section "Uninstall"
     Delete "$INSTDIR\OPtimer.exe"
+    RMDir /r "$INSTDIR\assets"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"
     Delete "$SMPROGRAMS\OPtimer\OPtimer.lnk"

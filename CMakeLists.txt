@@ -28,3 +28,7 @@ else()
     target_link_directories(OPtimer PRIVATE ${RAYLIB_LIBRARY_DIRS})
     target_link_libraries(OPtimer PRIVATE raylib GL m pthread dl rt X11)
 endif()
+
+add_custom_command(TARGET OPtimer POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:OPtimer>/assets)

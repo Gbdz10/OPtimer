@@ -6,67 +6,6 @@
 #include <thread>
 #include <chrono>
 
-// making the end-session chime
-static Sound MakeChime() {
-    const int sampleRate = 44100;
-    const float step = 0.2f;
-    const float noteLen = 0.18f;
-    const float freqs[4] = {660.0f, 740.0f, 830.0f, 990.0f};
-
-    const int total = (int)(sampleRate * (step * 3 + noteLen + 0.1f));
-
-    short* samples = (short*)MemAlloc(total * sizeof(short));
-    for (int i = 0; i < total; i++) samples[i] = 0;
-
-    for (int n = 0; n < 4; n++) {
-        int start = (int)(sampleRate * step * n);
-        int len   = (int)(sampleRate * noteLen);
-        for (int i = 0; i < len && start + i < total; i++) {
-            float t = (float)i / sampleRate;
-            float fade = 1.0f - (float)i / len;
-            samples[start + i] = (short)(sinf(2.0f * PI * freqs[n] * t) * fade * 12000);
-        }
-    }
-
-    Wave w = {0};
-    w.frameCount = total;
-    w.sampleRate = sampleRate;
-    w.sampleSize = 16;
-    w.channels = 1;
-    w.data = samples;
-
-    Sound s = LoadSoundFromWave(w);
-    MemFree(samples);
-    return s;
-}
-
-// making the click sound
-static Sound MakeClick() {
-    const int sampleRate = 44100;
-    const float freq = 250.0f;
-    const float len = 0.06f;
-    const int total = (int)(sampleRate * len);
-
-    short* samples = (short*)MemAlloc(total * sizeof(short));
-    for (int i = 0; i < total; i++) {
-        float t = (float)i / sampleRate;
-        float env = 1.0f - (float)i / total;
-        env = env * env;
-        samples[i] = (short)(sinf(2.0f * PI * freq * t) * env * 10000);
-    }
-
-    Wave w = {0};
-    w.frameCount = total;
-    w.sampleRate = sampleRate;
-    w.sampleSize = 16;
-    w.channels = 1;
-    w.data = samples;
-
-    Sound s = LoadSoundFromWave(w);
-    MemFree(samples);
-    return s;
-}
-
 enum Mode { POMODORO = 0, SHORT_BREAK, LONG_BREAK };
 
 static const char* kLabels[3] = {"Pomodoro", "Short Break", "Long Break"};
@@ -102,24 +41,33 @@ static void ChimeWorker(int myGen, double seconds) {
 int main() {
 
     const int screenW = 420;
-    const int screenH = 720;
+    const int screenH = 700;
 
     InitWindow(screenW, screenH, "OPtimer");
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
 
     InitAudioDevice();
-    gChime = MakeChime();
-    Sound click = MakeClick();
+    gChime = LoadSound("assets/chime.wav");
+    Sound click =  LoadSound("assets/click.wav");
+    Sound click2 = LoadSound("assets/click2.wav");
+    Music ambient = LoadMusicStream("assets/ambient.ogg");
+    ambient.looping = true;
+    SetMusicVolume(ambient, 0.2f);
+
+    int iconCodepoints[] = {0xe986 /*lock*/, 0xea02 /*unlock*/, 0xe9e7 /*light*/, 0xe9b8 /*moon*/, 0xe9e6 /*stop*/, 0xe9db /*setting*/, 0xe9bd /*music*/, 0xe9a8 /*play*/, 0xe99c /*pause*/};
+    Font iconFont = LoadFontEx("assets/feather.ttf", 22, iconCodepoints, sizeof(iconCodepoints) / sizeof(int));
 
     // default states
     Mode mode = POMODORO;
     double endTime = 0.0;
     float remaining = (float)kDurations[mode];
     bool running = false;
-    bool lock = true;
-    bool dark = false;
-    int session = 1;
+    bool lock    = true;
+    bool dark    = false;
+    bool setting = false;
+    bool musicOn = false;
+    int session  = 1;
     
     // colors pallete
     const Color bg_1      = {175, 74,  73,  255};
@@ -139,13 +87,16 @@ int main() {
     Rectangle startBtn    = {(float)(screenW / 2 - 100), 250, 200, 60};
     Rectangle optMinus    = {40,  260, 50,  40};
     Rectangle optPlus     = {330, 260, 50,  40};
-    Rectangle lockTimer   = {20,  340, 85,  38};
-    Rectangle stop        = {315, 340, 85,  38};
+    Rectangle lockTimer   = {20,  340, 45,  38};
+    Rectangle stop        = {130, 340, 45,  38};
     Rectangle plusBtn     = {340, 512, 36,  36};
     Rectangle inputBox    = {35,  580, 350, 44};
     Rectangle taskCard    = {35,  580, 350, 56};
     Rectangle doneBtn     = {305, 592, 70,  32};
-    Rectangle darkMode    = {150, 340, 120, 38};
+    Rectangle darkMode    = {75,  340, 45,  38};
+    Rectangle settingBtn  = {355, 340, 45,  38};
+    Rectangle musicBtn    = {255, 340, 90, 38};
+    Rectangle musicCtrl   = {260, 344, 40,  30};
 
 
     // main timer background
@@ -164,6 +115,10 @@ int main() {
     const int kMaxTaskLen = 20;
 
     while (!WindowShouldClose()) {
+
+        UpdateMusicStream(ambient);
+        
+
         // timer part
         int secs = (int)std::ceil(remaining);
 
@@ -205,7 +160,7 @@ int main() {
                     ++gTimerGen;
                 }
                 lock ? lock = true : lock = true;
-                PlaySound(click);
+                PlaySound(click2);
                 running = !running;
             }
 
@@ -236,6 +191,12 @@ int main() {
             }
 
             if (!tasks.empty() && !addingTask && CheckCollisionPointRec(mouse, doneBtn)) tasks.erase(tasks.begin());
+
+            if (CheckCollisionPointRec(mouse, musicBtn)) {
+                    musicOn = !musicOn;
+                    if (musicOn) PlayMusicStream(ambient);
+                    else PauseMusicStream(ambient);
+            }
         }
 
         if (addingTask) {
@@ -323,14 +284,24 @@ int main() {
 
         // lock button
         DrawRectangleRounded(lockTimer, 0.3f, 8, btnBg);
-        DrawCentered(lock ? "Unlock" : "Lock", (int)(lockTimer.x + lockTimer.width / 2), (int)(lockTimer.y + lockTimer.height / 2 - 7), 18, fontBtn);
+        DrawTextCodepoint(iconFont, !lock ? 0xea02 : 0xe986, Vector2{lockTimer.x + lockTimer.width / 2 - 10, lockTimer.y + 8}, 22, fontBtn);
+
         DrawRectangleRounded(stop, 0.3f, 8, btnBg);
-        DrawCentered("Stop", (int)(stop.x + stop.width / 2), (int)(stop.y + stop.height / 2 - 7), 18, fontBtn);
+        DrawTextCodepoint(iconFont, 0xe9e6, Vector2{stop.x + stop.width / 2 - 10, stop.y + 8}, 22, fontBtn);
+
         DrawRectangleRounded(darkMode, 0.3f, 8, btnBg);
-        DrawCentered("Toggle Dark", (int)(darkMode.x + darkMode.width / 2), (int)(darkMode.y + darkMode.height / 2 - 7), 18, fontBtn);
+        DrawTextCodepoint(iconFont, dark ? 0xe9e7 : 0xe9b8 , Vector2{darkMode.x + darkMode.width / 2 - 10, darkMode.y + 8}, 22, fontBtn);
 
         DrawRectangleRounded(plusBtn, 0.3f, 8, cardbg);
         DrawCentered("+", (int)(plusBtn.x + plusBtn.width / 2), (int)(plusBtn.y + 2), 30, WHITE);
+
+        DrawRectangleRounded(settingBtn, 0.3f, 8, btnBg);
+        DrawTextCodepoint(iconFont, 0xe9db, Vector2{settingBtn.x + settingBtn.width / 2 - 10, settingBtn.y + 8}, 22, fontBtn);
+
+        DrawRectangleRounded(musicBtn, 0.3f, 8, btnBg);
+        DrawTextCodepoint(iconFont, 0xe9bd, Vector2{musicBtn.x + musicBtn.width / 2 + 10, musicBtn.y + 8}, 22, fontBtn);
+        DrawRectangleRounded(musicCtrl, 0.3f, 8, running ? cardbg : tabsbg);
+        DrawTextCodepoint(iconFont, !musicOn ? 0xe9a8 : 0xe99c, Vector2{musicCtrl.x + musicCtrl.width / 2 - 12, musicCtrl.y + 5}, 22, WHITE);
 
         if (addingTask) {
             // typing box
@@ -362,15 +333,18 @@ int main() {
         }
 
         else DrawCentered("No tasks yet. Press + to add one.", screenW / 2, 600, 18, softWhite);
-        DrawText("Made by Gbeo68 and Claude (free model) /w <3", 90, 700, 10, softWhite);
-
         EndDrawing();
     }
 
     ++gTimerGen;
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     UnloadSound(gChime);
+
     UnloadSound(click);
+    UnloadSound(click2);
+    UnloadMusicStream(ambient);
+
+    UnloadFont(iconFont);
     CloseAudioDevice();
 
     CloseWindow();
