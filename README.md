@@ -21,7 +21,9 @@
 - Chuông khi hết giờ, vẫn kêu khi thu nhỏ cửa sổ
 - Hiệu ứng tiếng click và hoạt ảnh nhấn nút Start
 - Nút "Toggle Dark" chuyển đổi giữa giao diện tối và sáng
-- Nút bật/tắt âm thanh môi trường (cho một trải nghiệm học tập tốt hơn)
+- Nút bật/tắt âm thanh môi trường, chọn được ba bản nhạc (tạo không gian học tập tốt hơn)
+- Nút Info hiển thị thống kê và thông tin ứng dụng
+- Hiệu ứng pháo giấy khi hoàn thành toàn bộ nhiệm vụ
 
 **Yêu cầu**
 - CMake 3.16 trở lên, trình biên dịch C++17
@@ -68,7 +70,9 @@ A Pomodoro timer written in C++ with raylib.
 - Chime when time is up, still rings when the window is minimized
 - Click sound effect and start button animation
 - "Toggle Dark" button switches between dark and light themes
-- Start/pause button for ambient sound (for a better learning experience)
+- Ambient sound toggle with three selectable tracks, for a better study environment
+- Info button shows statistics and app information
+- Confetti celebration when all tasks are done
 
 **Requirements**
 - CMake 3.16 or newer, a C++17 compiler

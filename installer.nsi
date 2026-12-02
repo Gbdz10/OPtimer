@@ -1,4 +1,4 @@
-!define APP_VERSION "2.0"
+!define APP_VERSION "3.0"
 Name "OPtimer ${APP_VERSION}"
 OutFile "OPtimer_${APP_VERSION}-Setup.exe"
 InstallDir "$PROGRAMFILES64\OPtimer"
@@ -34,5 +34,6 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\OPtimer\OPtimer.lnk"
     RMDir "$SMPROGRAMS\OPtimer"
     Delete "$DESKTOP\OPtimer.lnk"
+    RMDir /r "$APPDATA\OPtimer"
     DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\OPtimer"
 SectionEnd
