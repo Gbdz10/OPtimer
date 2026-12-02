@@ -7,11 +7,27 @@
 #include <chrono>
 #include <algorithm>
 #include <fstream>
+#include <filesystem>
+#include <cstdlib>
 
-// Center text follow X
+// Center text on X
 static void DrawCentered(const char* text, int centerX, int y, int size, Color color) {
     int w = MeasureText(text, size);
     DrawText(text, centerX - w / 2, y, size, color);
+}
+
+// Stats file in user data folder (not the install folder)
+static std::string GetStatsFile() {
+#ifdef _WIN32
+    const char* base = getenv("APPDATA");
+    std::string dir = std::string(base ? base : ".") + "/OPtimer";
+#else
+    const char* base = getenv("HOME");
+    std::string dir = std::string(base ? base : ".") + "/.local/share/OPtimer";
+#endif
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);   // no exception on failure
+    return dir + "/stats.txt";
 }
 
 double totalFocusTime = 0;
@@ -19,14 +35,12 @@ double totalBreakTime = 0;
 int    totalSessions  = 0;
 
 void LoadStats() {
-    std::ifstream file("assets/stats.txt");
+    std::ifstream file(GetStatsFile());
 
     double focus = 0, rest = 0;
     int sessions = 0;
 
-    if (file >> focus >> rest) {
-        file >> sessions;
-
+    if (file >> focus >> rest >> sessions) {
         totalFocusTime = focus;
         totalBreakTime = rest;
         totalSessions = sessions;
@@ -34,7 +48,8 @@ void LoadStats() {
 }
 
 void SaveStats() {
-    std::ofstream file("assets/stats.txt");
+    std::ofstream file(GetStatsFile());
+    if (!file) return;
 
     file << totalFocusTime << '\n'
          << totalBreakTime << '\n'
@@ -71,7 +86,7 @@ void DrawStats() {
     DrawCentered("by Gbeo68, ChatGPT and Claude", 210, 650, 15, WHITE);
 }
 
-//confetti animation when done all the task(s)
+// Confetti shown when all tasks are done
 struct Confetti {
     Vector2 pos, vel;
     float rot, spin, size;
@@ -115,7 +130,7 @@ void ConfettiDraw() {
     }
 }
 
-// doing the text cursor trick
+// Blinking text cursor
 static bool CursorVisible() {
     return fmod(GetTime(), 1.0) < 0.5;
 }
@@ -125,7 +140,7 @@ enum Mode { POMODORO = 0, SHORT_BREAK, LONG_BREAK };
 static const char* kLabels[3] = {"Pomodoro", "Short Break", "Long Break"};
 int kDurations[3] = {25 * 60, 5 * 60, 15 * 60};
 
-// fixing the end_chime error when minimize app
+// Chime runs on a worker thread
 static Sound gChime;
 static std::atomic<int> gTimerGen{0};
 
@@ -153,21 +168,22 @@ int main() {
     SetExitKey(KEY_NULL);
 
     InitAudioDevice();
-    gChime        = LoadSound("assets/chime.wav");
+    gChime            = LoadSound("assets/chime.wav");
 
-    Sound click    = LoadSound("assets/click.wav");
-    Sound click2   = LoadSound("assets/click2.wav");
-    Sound click3   = LoadSound("assets/click3.wav");
-    Sound confetti = LoadSound("assets/confetti.wav");
+    Sound click       = LoadSound("assets/click.wav");
+    Sound click2      = LoadSound("assets/click2.wav");
+    Sound click3      = LoadSound("assets/click3.wav");
+    Sound confettiSnd = LoadSound("assets/confetti.wav");
 
     const char* ambientFiles[] = {"assets/forest.ogg", "assets/rain.ogg", "assets/fire.ogg"};
-
-    int ambientIcons[]         = {0xe9bd, 0xe92b, 0xe919};
+    int ambientIcons[] = {0xe9bd, 0xe92b, 0xe919};
     Music tracks[3];
     for (int i = 0; i < 3; i++) {
         tracks[i] = LoadMusicStream(ambientFiles[i]);
-        tracks[i].looping = true;
-        SetMusicVolume(tracks[i], 0.5f);
+        if (IsMusicValid(tracks[i])) {
+            tracks[i].looping = true;
+            SetMusicVolume(tracks[i], 0.8f);
+        }
     }
 
     SetMusicVolume(tracks[2], 1.5f);
@@ -192,7 +208,7 @@ int main() {
     bool musicOn = false;
     int session  = 1;
     
-    // colors pallete
+    // colors palette
     const Color bg_1      = {175, 74,  73,  255};
     const Color bg_2      = {43,  115, 121, 255};
     const Color bg_3      = {48,  106, 149, 255};
@@ -217,14 +233,17 @@ int main() {
     Rectangle taskCard    = {35,  580, 350, 56};
     Rectangle doneBtn     = {305, 592, 70,  32};
     Rectangle darkMode    = {75,  340, 45,  38};
-    Rectangle infoBtn  = {355, 340, 45,  38};
-    Rectangle musicBtn    = {255, 340, 90, 38};
+    Rectangle infoBtn     = {355, 340, 45,  38};
+    Rectangle musicBtn    = {255, 340, 90,  38};
     Rectangle musicCtrl   = {260, 344, 40,  30};
+    Rectangle backBtn     = {15,  20,  40,  36};
+    Rectangle resetBtn    = {120, 400, 180, 40};
+    int resetClicks = 0;
 
     // main timer background
     Rectangle card = {20, 20, 380, 310};
 
-    // 3 buttons tab
+    // 3 mode tabs
     Rectangle tabRects[3];
     for (int i = 0; i < 3; i++) {
         tabRects[i] = Rectangle{(float)(26 + i * 125), 25, 118, 36};
@@ -238,7 +257,7 @@ int main() {
 
     while (!WindowShouldClose()) {
 
-        if (musicOn) UpdateMusicStream(tracks[track]);
+        if (musicOn && IsMusicValid(tracks[track])) UpdateMusicStream(tracks[track]);
 
         // Updater
         if (running) {
@@ -246,6 +265,7 @@ int main() {
             if (remaining <= 0.0f) {
                 remaining = 0.0f;
                 running = false;
+                sesStarted = false;
                 if (mode == POMODORO) {
                     totalFocusTime += sessionDuration;
                     totalSessions++;
@@ -261,19 +281,40 @@ int main() {
         // timer part
         int secs = (int)std::ceil(remaining);
 
-        // making the start button animation
+        // start button bounce
         startBtn.y = running ? 253.0f : 250.0f;
 
-        //check for action when left button mouse is pressed
+        // handle left mouse click
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             Vector2 mouse = GetMousePosition();
 
-            if (CheckCollisionPointRec(mouse, infoBtn) && !running && !sesStarted) {
-                PlaySound(click3);
-                info = !info;
+            if (info) {
+                // stats screen: only back and reset are active
+                if (CheckCollisionPointRec(mouse, backBtn)) {
+                    PlaySound(click3);
+                    info = false;
+                    resetClicks = 0;
+                }
+                else if (CheckCollisionPointRec(mouse, resetBtn)) {
+                    PlaySound(click3);
+                    if (++resetClicks >= 3) {
+                        totalFocusTime = 0;
+                        totalBreakTime = 0;
+                        totalSessions  = 0;
+                        SaveStats();
+                        resetClicks = 0;
+                    }
+                }
+                else {
+                    resetClicks = 0;   // click elsewhere resets the 3-click counter
+                }
             }
-
-            if (!info) {
+            else if (CheckCollisionPointRec(mouse, infoBtn) && !running && !sesStarted) {
+                PlaySound(click3);
+                info = true;
+                resetClicks = 0;
+            }
+            else {
                 // check for mode change
                 for (int i = 0; i < 3; i++) {
                     if (CheckCollisionPointRec(mouse, tabRects[i]) && !running && !sesStarted) {
@@ -290,7 +331,7 @@ int main() {
                 if (CheckCollisionPointRec(mouse, startBtn)) {
                     if (remaining <= 0.0f) remaining = (float)kDurations[mode];
                     if (!running) {
-                        if (remaining >= sessionDuration)
+                        if (!sesStarted)
                             sessionDuration = remaining;
 
                         endTime = GetTime() + remaining;
@@ -309,10 +350,10 @@ int main() {
                     running = !running;
                 }
 
-                //check for timer stop
-                if (CheckCollisionPointRec(mouse, stop)) {
+                // stop: only when paused
+                if (CheckCollisionPointRec(mouse, stop) && !running) {
                     PlaySound(click3);
-                    if (remaining != (float)kDurations[mode] && !running) {
+                    if (remaining != (float)kDurations[mode]) {
                         remaining = (float)kDurations[mode];
                         sessionDuration = remaining;
                     }
@@ -323,7 +364,7 @@ int main() {
                 if (CheckCollisionPointRec(mouse, lockTimer) && !sesStarted && !running) lock = !lock;
                 if (CheckCollisionPointRec(mouse, darkMode) && !running) dark = !dark;
 
-                // check for timer adjustments
+                // timer adjustments
                 if (CheckCollisionPointRec(mouse, optPlus)) {
                     if (!lock && !running) PlaySound(click);
                     if (mode == POMODORO    && !lock && remaining <= 60*60 && !running && secs <= 55*60) remaining += 5*60;
@@ -338,14 +379,14 @@ int main() {
                     if (mode == LONG_BREAK  && !lock && remaining >= 15*60 && !running && secs >=16*60)  remaining -= 1*60;
                 }
 
-                //check for new task
+                // toggle add-task input
                 if (CheckCollisionPointRec(mouse, plusBtn) && !running) {
                     PlaySound(click3);
                     addingTask = !addingTask;
                     taskInput.clear();
                 }
 
-                if (CheckCollisionPointRec(mouse, musicCtrl)) {
+                if (CheckCollisionPointRec(mouse, musicCtrl) && IsMusicValid(tracks[track])) {
                     PlaySound(click3);
                     musicOn = !musicOn;
                     if (!musicOn)                                   PauseMusicStream(tracks[track]);
@@ -355,24 +396,25 @@ int main() {
 
                 else if (CheckCollisionPointRec(mouse, musicBtn)) {
                     PlaySound(click3);
-                    StopMusicStream(tracks[track]);
+                    if (IsMusicValid(tracks[track])) StopMusicStream(tracks[track]);
                     track = (track + 1) % 3;
-                    if (musicOn) PlayMusicStream(tracks[track]);
+                    if (musicOn && IsMusicValid(tracks[track])) PlayMusicStream(tracks[track]);
                 }
 
-                //check if all task(s) is/are done
+                // check if all tasks are done
                 if (!tasks.empty() && !addingTask && CheckCollisionPointRec(mouse, doneBtn)) {
                     PlaySound(click3);
                     tasks.erase(tasks.begin());
                     if (tasks.empty()) {
-                        PlaySound(confetti);
+                        PlaySound(confettiSnd);
                         ConfettiStart();
                     }
                 }
+
             }
         }
 
-        if (addingTask) {
+        if (addingTask && !info) {
             int ch = GetCharPressed();
             while (ch > 0) {
                 bool printable = ch >= 32 && ch <= 126;   // ASCII only
@@ -396,8 +438,8 @@ int main() {
             }
         }
 
-        //update each confetti particles pos
-        ConfettiUpdate();
+        // update confetti only when it is visible
+        if (!info) ConfettiUpdate();
 
         BeginDrawing();
 
@@ -411,7 +453,7 @@ int main() {
             bgcolor = bg_d; cardbg  = card_d; tabsbg  = tab_d;
         }
 
-        // button colors base on running
+        // button colors based on running
         Color btnBg   = running ? tabsbg    : cardbg;
         Color fontBtn = running ? softWhite : WHITE;
 
@@ -419,6 +461,14 @@ int main() {
 
         if (info) {
             DrawStats();
+
+            DrawRectangleRounded(backBtn, 0.3f, 8, cardbg);
+            DrawCentered("<", (int)(backBtn.x + backBtn.width / 2), (int)(backBtn.y + 6), 24, WHITE);
+
+            // reset button darkens with each click (0 to 3)
+            Color resetCol = ColorLerp(cardbg, Color{120, 20, 20, 255}, resetClicks / 3.0f);
+            DrawRectangleRounded(resetBtn, 0.3f, 8, resetCol);
+            DrawCentered("Reset stats", (int)(resetBtn.x + resetBtn.width / 2), (int)(resetBtn.y + 11), 18, WHITE);
         } else {
             DrawRectangleRounded(card, 0.06f, 12, cardbg);
 
@@ -433,7 +483,7 @@ int main() {
             // countdown
             DrawCentered(timeText, screenW / 2, 105, 110, WHITE);
 
-            // start pause button /w shadow
+            // start/pause button with shadow
             Rectangle shadow = startBtn;
             shadow.y += 5;
 
@@ -441,7 +491,7 @@ int main() {
             DrawRectangleRounded(startBtn, 0.1f, 8, WHITE);
             DrawCentered(running ? "PAUSE" : "START", (int)(startBtn.x + startBtn.width / 2), (int)(startBtn.y + 16), 30, tabsbg);
 
-            // sessions numbers n notification
+            // session count and message
             DrawCentered(TextFormat("#%d", session), screenW / 2, 440, 20, softWhite);
 
             const char* msg;
@@ -506,7 +556,7 @@ int main() {
                 DrawRectangleRounded(doneBtn, 0.3f, 8, WHITE);
                 DrawCentered("Done", (int)(doneBtn.x + doneBtn.width / 2), (int)(doneBtn.y + 7), 18, tabsbg);
 
-                // task(s) number left
+                // tasks left
                 int more = (int)tasks.size() - 1;
                 if (more > 0) DrawCentered(TextFormat("%d more task(s) left, keep going!", more), screenW / 2, 660, 18, softWhite);
             }
@@ -526,7 +576,7 @@ int main() {
     UnloadSound(click);
     UnloadSound(click2);
     UnloadSound(click3);
-    UnloadSound(confetti);
+    UnloadSound(confettiSnd);
     
     for (int i = 0; i < 3; i++) UnloadMusicStream(tracks[i]);
 
